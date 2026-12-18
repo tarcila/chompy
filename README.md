@@ -123,6 +123,10 @@ Tap **Arrows** to show all four direction keys, or press and drag it like a joys
 Open the grid for sticky modifiers, cursor movement and paste. In a Claude pane, the grid also opens **Show controls** for mode, effort and slash commands.
 You can change the key order or disable **Agent shortcuts** in Settings.
 
+## Terminal links and files
+
+Tap an HTTP(S) URL or a path in a terminal, or use **More → Links**. Web links open on the phone. For a remote file, choose **Preview** or **Save as…**; paths refer to the terminal's machine, not Android's storage.
+
 <p align="center">
   <a href="docs/play/gallery/board.png"><img width="31%" src="fastlane/metadata/android/en-US/images/phoneScreenshots/1_board.png" alt="The agent board groups questions, failed tests and finished tasks by status."></a>
   <a href="docs/play/gallery/approve.png"><img width="31%" src="fastlane/metadata/android/en-US/images/phoneScreenshots/2_approve.png" alt="Claude asks to create SyncTest.kt. The answer card shows the proposed code and approval choices."></a>

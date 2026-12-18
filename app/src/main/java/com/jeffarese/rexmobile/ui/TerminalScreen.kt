@@ -202,6 +202,7 @@ fun TerminalScreen(model: AppModel, target: Target, onBack: () -> Unit, onSwitch
     val context = LocalContext.current
     var menuLinks by remember(conn, sid, blockId) { mutableStateOf(emptyList<TerminalReference>()) }
     var linksDialog by remember(conn, sid, blockId) { mutableStateOf<List<TerminalReference>?>(null) }
+    var fileTarget by remember(conn, sid, blockId) { mutableStateOf<RemoteFileTarget?>(null) }
     var commandsSheet by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
     var switching by remember(conn, blockId) { mutableStateOf(false) }
@@ -302,13 +303,32 @@ fun TerminalScreen(model: AppModel, target: Target, onBack: () -> Unit, onSwitch
     viewport.onModifiersConsumed = { modifiers.clear() }
     viewport.onTap = { if (directTyping) viewport.showKeyboard() }
     fun selectReference(reference: TerminalReference) {
-        if (reference is TerminalReference.Web && !openWebOnPhone(context, reference.destination)) {
-            Toast.makeText(context, "Can't open this link on the phone", Toast.LENGTH_SHORT).show()
+        when (reference) {
+            is TerminalReference.Web -> if (!openWebOnPhone(context, reference.destination)) {
+                Toast.makeText(context, "Can't open this link on the phone", Toast.LENGTH_SHORT).show()
+            }
+            is TerminalReference.File -> {
+                val files = remoteFiles ?: return
+                scope.launch {
+                    try {
+                        val path = if (reference.path.startsWith('/')) reference.path else {
+                            val cwd = files.list("")
+                            check(cwd.status == "ok" && cwd.path.startsWith('/')) { "Can't resolve the pane’s working directory" }
+                            "${cwd.path.trimEnd('/')}/${reference.path}"
+                        }
+                        if (requested == selected) fileTarget = RemoteFileTarget(files, conn.config.label, path, reference.line)
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Toast.makeText(context, e.message ?: "Can't open this remote path", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
         }
     }
     viewport.onCellTap = { column, row ->
         if (syncing) false else terminal?.session?.emulator?.let { terminalReferenceAt(it, column, row) }
-            ?.takeIf { it is TerminalReference.Web }?.let { selectReference(it); true } ?: false
+            ?.let { selectReference(it); true } ?: false
     }
     // Esc from a hardware keyboard goes to the server as a key, encoded for the program's keyboard mode.
     viewport.onRemoteKey = terminal?.let { t -> { key: RemoteKey -> t.sendKey(key) } }
@@ -731,6 +751,7 @@ fun TerminalScreen(model: AppModel, target: Target, onBack: () -> Unit, onSwitch
         )
     }
     linksDialog?.let { links -> LinksDialog(links, ::selectReference, onDismiss = { linksDialog = null }) }
+    RemoteFileActions(fileTarget) { fileTarget = null }
     if (commandsSheet && info.value.detectedCommands.isNotEmpty()) {
         DetectedCommandsSheet(
             commands = info.value.detectedCommands,
@@ -816,7 +837,8 @@ private fun screenLinks(terminal: RemoteTerminal): List<TerminalReference> {
     val web = findLinks(text.lines(), emu.mColumns).mapNotNull { url ->
         com.jeffarese.rexmobile.rex.WebDestination.parse(url)?.let(TerminalReference::Web)
     }
-    return web.distinctBy(TerminalReference::label)
+    val files = terminalReferences(text, emu.mColumns).asReversed().mapNotNull { it.target as? TerminalReference.File }
+    return (web + files.distinct().take(10)).distinctBy(TerminalReference::label)
 }
 
 /**

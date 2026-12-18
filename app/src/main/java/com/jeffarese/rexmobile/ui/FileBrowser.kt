@@ -192,6 +192,18 @@ fun FileBrowserDialog(files: RemoteFiles, onDismiss: () -> Unit) {
     }
 }
 
+@Composable
+internal fun RemoteFilePreview(files: RemoteFiles, path: String, name: String, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    var opened by remember(files, path) { mutableStateOf<Opened>(Opened.Loading(name, path)) }
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Box(Modifier.fillMaxSize().background(Rex.bg).systemBarsPadding()) {
+            BackHandler(onBack = onDismiss)
+            FileViewer(opened, files, onDismiss, { opened = it }, context)
+        }
+    }
+}
+
 /** The folder's path as chips, home as ~, each one a tap away; it keeps the deepest in view. */
 @Composable
 private fun Breadcrumbs(here: String, home: String, onGo: (String) -> Unit) {

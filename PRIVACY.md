@@ -9,8 +9,10 @@ ads or crash reporting of its own. Its developer receives nothing from the app.
 
 - **The Rex servers you add.** Chompy connects only to the addresses you type in or scan from a
   pairing code. What you see and type in a terminal, the photos and files you attach to one, the
-  files you open from its machine in the file browser, and your agents' status, go between your
-  phone and your server, and nowhere else. Files you open are only shown, never saved on the phone.
+  files you preview or download, and your agents' status go between your phone and your server.
+  Previewing a file doesn't keep a copy. **Save as…** and **Save and open…** keep a copy where
+  you choose. **Open with…** uses a temporary copy in Chompy's private cache. When you choose
+  to open a file, Chompy grants the Android app that opens it read access to that copy.
 - **Google's code scanner, if you scan a pairing code.** The scanner is part of Google Play services.
   It reads the code on the phone, and Google keeps neither the image nor what it read. Like every ML
   Kit feature, it sends Google diagnostics: the phone's model and Android version, the app's name and
