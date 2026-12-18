@@ -19,6 +19,7 @@ import okhttp3.WebSocketListener
 import okio.ByteString
 import okio.ByteString.Companion.toByteString
 import java.io.ByteArrayOutputStream
+import java.io.OutputStream
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
@@ -75,14 +76,33 @@ class RemoteFiles(
 
     /** Read [path], keeping at most [maxBytes] of it. */
     suspend fun read(path: String, maxBytes: Int): RemoteFile {
-        val t = RexJson.decodeFromJsonElement<DownloadTicket>(call("download_begin", buildJsonObject {
+        val t = beginDownload(path)
+        val (bytes, truncated) = receive(ticketOf(t), maxBytes)
+        return RemoteFile(t.size, bytes, truncated)
+    }
+
+    /** Stream a complete download; the caller owns and closes [out]. */
+    suspend fun save(path: String, out: OutputStream, progress: (Long, Long) -> Unit) {
+        val t = beginDownload(path)
+        if (t.size < 0) throw RemoteFileException("Rex returned an invalid file size")
+        var written = 0L
+        transfer(ticketOf(t), IDLE_MS) { bytes ->
+            if (bytes.size > t.size - written) throw RemoteFileException("The remote file grew during transfer")
+            out.write(bytes.toByteArray())
+            written += bytes.size
+            progress(written, t.size)
+            false
+        }
+        if (written != t.size) throw RemoteFileException("The download ended before the whole file arrived")
+    }
+
+    private suspend fun beginDownload(path: String) =
+        RexJson.decodeFromJsonElement<DownloadTicket>(call("download_begin", buildJsonObject {
             put("ref", "download:${UUID.randomUUID()}")
             put("path", path)
         }))
-        val ticket = t.ticket ?: throw RemoteFileException("no ticket for ${t.name}")
-        val (bytes, truncated) = receive(ticket, maxBytes)
-        return RemoteFile(t.size, bytes, truncated)
-    }
+
+    private fun ticketOf(t: DownloadTicket) = t.ticket ?: throw RemoteFileException("no ticket for ${t.name}")
 
     private suspend fun call(method: String, args: JsonObject) = lock.withLock {
         // A connection that dropped while the browser sat open is opened again, once.
@@ -131,8 +151,20 @@ class RemoteFiles(
 
     /** Take a download's bytes off its data connection: after the WELCOME, every binary message until the server closes. */
     internal suspend fun receive(ticket: String, maxBytes: Int, idleMs: Long = IDLE_MS): Pair<ByteArray, Boolean> {
-        val hello = DataHandshake.hello(ticket)
         val out = ByteArrayOutputStream()
+        val truncated = transfer(ticket, idleMs) { bytes ->
+            val room = maxBytes - out.size()
+            val count = minOf(room, bytes.size)
+            if (count > 0) out.write(bytes.toByteArray(), 0, count)
+            bytes.size > count
+        }
+        return out.toByteArray() to truncated
+    }
+
+    private suspend fun transfer(ticket: String, idleMs: Long, consume: (ByteString) -> Boolean): Boolean {
+        val hello = DataHandshake.hello(ticket)
+        val sink = Any()
+        var stopped = false
         val done = CompletableDeferred<Boolean>()
         val welcomed = AtomicBoolean(false)
         val lastHeard = AtomicLong(System.nanoTime())
@@ -156,17 +188,15 @@ class RemoteFiles(
                     }
                     return
                 }
-                synchronized(out) {
-                    val room = maxBytes - out.size()
-                    if (room <= 0) {
-                        // Full, and more is coming: the file is bigger than asked for.
-                        if (bytes.size > 0) { done.complete(true); webSocket.cancel() }
-                        return
-                    }
-                    out.write(bytes.toByteArray(), 0, minOf(room, bytes.size))
-                    if (bytes.size > room) {
-                        // Enough to show: stop the rest coming.
-                        done.complete(true)
+                synchronized(sink) {
+                    if (stopped || done.isCompleted) return
+                    try {
+                        if (consume(bytes)) {
+                            done.complete(true)
+                            webSocket.cancel()
+                        }
+                    } catch (e: Exception) {
+                        done.completeExceptionally(e)
                         webSocket.cancel()
                     }
                 }
@@ -192,12 +222,13 @@ class RemoteFiles(
             // Wait as long as data keeps coming, so a big file on a slow link can finish; give up after idleMs of silence.
             while (true) {
                 val truncated = withTimeoutOrNull(minOf(idleMs, 1_000)) { done.await() }
-                if (truncated != null) return synchronized(out) { out.toByteArray() } to truncated
+                if (truncated != null) return truncated
                 if ((System.nanoTime() - lastHeard.get()) / 1_000_000 >= idleMs) throw RemoteFileException("The download stopped")
             }
-        } catch (e: Throwable) {
+        } finally {
             socket.cancel()
-            throw e
+            // Never write to a destination once the caller is allowed to close it.
+            synchronized(sink) { stopped = true }
         }
     }
 

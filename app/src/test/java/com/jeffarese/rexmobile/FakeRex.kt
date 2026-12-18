@@ -70,6 +70,7 @@ class FakeRex(vararg blockIds: String = arrayOf("b1")) : OkHttpClient() {
     @Volatile var snapshot: ByteArray = "SNAPSHOT".toByteArray()
     /** What a fresh stream sends right after its snapshot ends, in the same burst. */
     @Volatile var afterSnapshot: (Data.() -> Unit)? = null
+    @Volatile var onDownload: (Data.() -> Unit)? = null
 
     /** Answers a request: a result, or a future completed with [Fail] for an error. */
     @Volatile var handle: (method: String, payload: JsonObject) -> CompletableFuture<JsonElement> = ::answer
@@ -338,6 +339,10 @@ class FakeRex(vararg blockIds: String = arrayOf("b1")) : OkHttpClient() {
             when (bytes[0].toInt()) {
                 0x01 -> {
                     welcome()
+                    if (request().header("Sec-WebSocket-Protocol") == "rex.data.bytes.v1") {
+                        onDownload?.invoke(this)
+                        return
+                    }
                     // The snapshot, then the first message, which ends it.
                     output(snapshot)
                     if (!slowSnapshots) {
@@ -359,6 +364,12 @@ class FakeRex(vararg blockIds: String = arrayOf("b1")) : OkHttpClient() {
             w.put(0x81.toByte()).put(ByteArray(16) { 7 })
             w.putInt(20, 60_000).putLong(24, nonce)
             listener.onMessage(this, w.array().toByteString())
+        }
+
+        /** Runs in onDownload, on this socket's thread, before its close. */
+        fun downloadChunks(vararg chunks: String) {
+            chunks.forEach { if (!ended) listener.onMessage(this, it.encodeToByteArray().toByteString()) }
+            serverClose(1000)
         }
 
         /** Program output, or anything else on the stream. */
