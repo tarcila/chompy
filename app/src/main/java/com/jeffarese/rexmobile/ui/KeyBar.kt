@@ -182,8 +182,8 @@ internal fun KeyBar(
         keypad.panel = panel.takeUnless { keypad.panel == it }
         if (keypad.panel != null) onExpand()
     }
-    fun press(k: BarKey) {
-        if (k.special != Special.ARROWS) haptics.keyTap()
+    fun press(k: BarKey, tick: Boolean = true) {
+        if (tick && k.special != Special.ARROWS) haptics.keyTap()
         when (k.special) {
             Special.SHIFT -> mods.shift = !mods.shift
             Special.CTRL -> mods.ctrl = !mods.ctrl
@@ -199,26 +199,39 @@ internal fun KeyBar(
         }
     }
     @Composable
-    fun cap(id: String, modifier: Modifier, wide: Boolean = false) = key(id) {
+    fun arrowsCap(modifier: Modifier) {
+        val expanded = keypad.panel == Panel.ARROWS
+        ArrowJoystickCap(
+            modifier, controls, enabled, expanded,
+            onToggle = { press(KEYS_BY_ID.getValue(KEY_ARROWS)) },
+            onStep = { press(KEYS_BY_ID.getValue(it), tick = false) },
+            onTick = haptics::keyTap,
+        ) {
+            Icon(Icons.Outlined.OpenWith, null,
+                tint = if (expanded) Rex.palette.readable(Rex.accent) else Rex.text,
+                modifier = Modifier.size(19.dp))
+        }
+    }
+
+    @Composable
+    fun standardCap(id: String, modifier: Modifier, wide: Boolean) {
         val k = KEYS_BY_ID.getValue(id)
         val active = when (k.special) {
             Special.SHIFT -> mods.shift
             Special.CTRL -> mods.ctrl
             Special.ALT -> mods.alt
-            Special.ARROWS -> keypad.panel == Panel.ARROWS
             else -> false
         }
         val action = k.special == Special.QUESTIONS || k.special == Special.MODE
         KeyCap(
-            active = active, sticky = k.special in STICKY || k.special == Special.ARROWS,
+            active = active, sticky = k.special in STICKY,
             repeat = k.repeat, description = k.description,
-            enabled = k.special == Special.ARROWS || (enabled && !(menuOpen && k.special == Special.MODE)),
+            enabled = enabled && !(menuOpen && k.special == Special.MODE),
             onPress = { press(k) }, onRefused = haptics::reject, modifier = modifier, accent = action,
         ) {
             val tint = if (active || action) Rex.palette.readable(Rex.accent) else Rex.text
             val icon = when (id) {
                 "paste" -> Icons.Outlined.ContentPaste
-                KEY_ARROWS -> Icons.Outlined.OpenWith
                 "⏎" -> Icons.AutoMirrored.Outlined.KeyboardReturn
                 "⌫" -> Icons.AutoMirrored.Outlined.Backspace
                 "↑" -> Icons.Outlined.ArrowUpward
@@ -240,6 +253,11 @@ internal fun KeyBar(
                 )
             }
         }
+    }
+
+    @Composable
+    fun cap(id: String, modifier: Modifier, wide: Boolean = false) = key(id) {
+        if (id == KEY_ARROWS) arrowsCap(modifier) else standardCap(id, modifier, wide)
     }
 
     @Composable
@@ -447,7 +465,20 @@ private fun KeyCap(
                 onTap = { if (!repeated) press() },
             )
         }
-    // Drawn to fit the bar, and taking touches over the bar's height and the gaps beside it.
+    KeyFace(modifier, touch, active, pressed, enabled, accent, content)
+}
+
+/** Drawn to fit the bar, with a touch target that reaches over the gaps beside it. */
+@Composable
+internal fun KeyFace(
+    modifier: Modifier,
+    touch: Modifier,
+    active: Boolean,
+    pressed: Boolean,
+    enabled: Boolean = true,
+    accent: Boolean = false,
+    content: @Composable () -> Unit,
+) {
     Box(
         modifier.reaching(touch)
             .height(40.dp).alpha(if (enabled) 1f else 0.4f).clip(RoundedCornerShape(9.dp))
