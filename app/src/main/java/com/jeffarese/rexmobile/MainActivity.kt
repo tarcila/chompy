@@ -48,6 +48,7 @@ import com.jeffarese.rexmobile.ui.RexTheme
 import com.jeffarese.rexmobile.ui.SettingsScreen
 import com.jeffarese.rexmobile.ui.Target
 import com.jeffarese.rexmobile.ui.TerminalScreen
+import com.jeffarese.rexmobile.ui.WebOpenConfirmation
 import com.jeffarese.rexmobile.ui.acp.AcpScreen
 import com.jeffarese.rexmobile.ui.onboarding.FirstRun
 import com.jeffarese.rexmobile.ui.onboarding.OnboardingScreen
@@ -144,6 +145,7 @@ class MainActivity : ComponentActivity() {
                     return@RexTheme
                 }
                 val model = remember { (application as RexMobileApp).model }
+                WebOpenConfirmation(model.webOpenInbox)
                 val appearance by model.settings.appearance.flow.collectAsState()
                 LaunchedEffect(appearance) { startingTheme(appearance) }
                 val firstRun = remember { FirstRun(this) }

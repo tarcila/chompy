@@ -6,6 +6,7 @@ import com.jeffarese.rexmobile.acp.AcpTransport
 import com.jeffarese.rexmobile.rex.AttachResult
 import com.jeffarese.rexmobile.rex.BootstrapResult
 import com.jeffarese.rexmobile.rex.ControlConnection
+import com.jeffarese.rexmobile.rex.WebDestination
 import com.jeffarese.rexmobile.rex.ControlListener
 import com.jeffarese.rexmobile.rex.ProcessRef
 import com.jeffarese.rexmobile.rex.ProcessResult
@@ -51,6 +52,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -152,6 +154,7 @@ class HostConnection(
     private val onAlert: (Alert) -> Unit,
 ) {
     private val serial = Dispatchers.Default.limitedParallelism(1)
+    internal var onWebOpen: (suspend (WebDestination, () -> Boolean) -> Boolean)? = null
     private val _state = MutableStateFlow(HostState())
     val state: StateFlow<HostState> = _state
 
@@ -302,6 +305,21 @@ class HostConnection(
                 putJsonArray("attach_session_ids") { ids.forEach { add(JsonPrimitive(it)) } }
             })
             val attached = boot.attachedSessions.orEmpty()
+            if (onWebOpen != null) scope.launch(serial) {
+                // Older servers may not know this action catalog; keep terminal access working.
+                try {
+                    c.call("client.keymap", buildJsonObject {
+                        put("server_actions", "none")
+                        putJsonArray("actions") { add(buildJsonObject {
+                            put("name", "client.url.open")
+                            put("kind", "client")
+                            put("title", "Open URL on phone")
+                        }) }
+                    })
+                } catch (_: Exception) {
+                    currentCoroutineContext().ensureActive()
+                }
+            }
             // Only now: a server that welcomes but fails what follows is tried less and less often.
             attempts = 0
             _state.update { s ->
@@ -351,6 +369,7 @@ class HostConnection(
         val type = ev.str("type")
         val p = ev.obj("payload") ?: JsonObject(emptyMap())
         when (type) {
+            "client_perform_requested" -> scope.launch(serial) { handleClientAction(c, p) }
             "session_created" -> {
                 val s = p.obj("session")?.let { RexJson.decodeFromJsonElement<SessionSummary>(it) } ?: return
                 _state.update { st -> if (st.sessions.any { it.sessionId == s.sessionId }) st else st.copy(sessions = st.sessions + s) }
@@ -379,6 +398,31 @@ class HostConnection(
                 val inner = p.obj("event") ?: return
                 handleSessionEvent(c, sid, inner.str("type"), inner.obj("payload") ?: JsonObject(emptyMap()))
             }
+        }
+    }
+
+    private suspend fun handleClientAction(c: ControlConnection, payload: JsonObject) {
+        val callId = payload.str("call_id") ?: return
+        val action = payload.str("action")
+        val callback = onWebOpen
+        val link = payload.obj("args")?.str("url")?.let(WebDestination::parse)
+        val error = when {
+            action != "client.url.open" || callback == null -> "not_supported" to "Chompy does not support this action"
+            link == null -> "bad_request" to "An HTTP or HTTPS URL is required"
+            !callback(link) { conn === c && c.isOpen } -> "refused" to "The link was not opened on the phone"
+            else -> null
+        }
+        if (conn !== c || !c.isOpen) return
+        try {
+            c.call("client.reply", buildJsonObject {
+                put("call_id", callId)
+                if (error == null) put("result", JsonNull) else putJsonObject("error") {
+                    put("code", error.first)
+                    put("message", error.second)
+                }
+            })
+        } catch (_: Exception) {
+            currentCoroutineContext().ensureActive()
         }
     }
 

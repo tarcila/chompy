@@ -78,6 +78,7 @@ class AppModel(
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     val hostStore = HostStore(context)
+    internal val webOpenInbox = WebOpenInbox()
 
     /** Small UI preferences, such as the terminal size mode. */
     val prefs = context.getSharedPreferences("ui", Context.MODE_PRIVATE)
@@ -406,7 +407,10 @@ class AppModel(
                     reviewed = Reviewed(reviewedPrefs, cfg.id),
                     away = { !foreground }, hasNetwork = { networkWatch.connected }, onAlert = ::onAlert,
                 )
-                    .also { if (foreground || settings.watchInBackground.value) it.connect() }
+                    .also { host ->
+                        host.onWebOpen = { link, current -> webOpenInbox.offer(cfg.label, link, current) }
+                        if (foreground || settings.watchInBackground.value) host.connect()
+                    }
             }
         }
         val gone = current.values.filter { c -> next.none { it === c } }
