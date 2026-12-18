@@ -71,6 +71,7 @@ class FakeRex(vararg blockIds: String = arrayOf("b1")) : OkHttpClient() {
     /** What a fresh stream sends right after its snapshot ends, in the same burst. */
     @Volatile var afterSnapshot: (Data.() -> Unit)? = null
     @Volatile var onDownload: (Data.() -> Unit)? = null
+    @Volatile var onByteStreamInput: (Data.(ByteArray) -> Unit)? = null
 
     /** Answers a request: a result, or a future completed with [Fail] for an error. */
     @Volatile var handle: (method: String, payload: JsonObject) -> CompletableFuture<JsonElement> = ::answer
@@ -331,15 +332,19 @@ class FakeRex(vararg blockIds: String = arrayOf("b1")) : OkHttpClient() {
 
     inner class Data(request: Request, listener: WebSocketListener) : Socket(request, listener) {
         private val nonce = 0x1234L
+        private var byteStream = false
         /** Whether this connection resumed a stream rather than starting one. */
         @Volatile var resumed = false
             private set
 
         override fun receive(bytes: ByteArray) {
+            if (byteStream) { onByteStreamInput?.invoke(this, bytes); return }
+            if (bytes.isEmpty()) return
             when (bytes[0].toInt()) {
                 0x01 -> {
                     welcome()
                     if (request().header("Sec-WebSocket-Protocol") == "rex.data.bytes.v1") {
+                        byteStream = true
                         onDownload?.invoke(this)
                         return
                     }
