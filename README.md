@@ -127,6 +127,8 @@ You can change the key order or disable **Agent shortcuts** in Settings.
 
 Tap an HTTP(S) URL or a path in a terminal, or use **More → Links**. Web links open on the phone. For a remote file, choose **Preview** or **Save as…**; paths refer to the terminal's machine, not Android's storage.
 
+**Open directly** uses the phone's network. **Forward via Rex** reaches the URL's host from the connected Rex server, and **Server localhost** reaches a service listening on that server's loopback address. Neither option opens a browser on the server. Forwarding requires Rex API 14, lasts up to ten minutes, and can be stopped from Chompy. Other apps on the phone can reach the forwarded port while it is active. Forwarded HTTPS keeps normal certificate checks; some sites and sign-in callbacks need their original hostname or port and may not work through the forward.
+
 <p align="center">
   <a href="docs/play/gallery/board.png"><img width="31%" src="fastlane/metadata/android/en-US/images/phoneScreenshots/1_board.png" alt="The agent board groups questions, failed tests and finished tasks by status."></a>
   <a href="docs/play/gallery/approve.png"><img width="31%" src="fastlane/metadata/android/en-US/images/phoneScreenshots/2_approve.png" alt="Claude asks to create SyncTest.kt. The answer card shows the proposed code and approval choices."></a>

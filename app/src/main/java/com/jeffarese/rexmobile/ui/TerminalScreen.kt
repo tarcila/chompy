@@ -203,6 +203,7 @@ fun TerminalScreen(model: AppModel, target: Target, onBack: () -> Unit, onSwitch
     var menuLinks by remember(conn, sid, blockId) { mutableStateOf(emptyList<TerminalReference>()) }
     var linksDialog by remember(conn, sid, blockId) { mutableStateOf<List<TerminalReference>?>(null) }
     var fileTarget by remember(conn, sid, blockId) { mutableStateOf<RemoteFileTarget?>(null) }
+    var routeTarget by remember(conn, sid, blockId) { mutableStateOf<TerminalWebRouteTarget?>(null) }
     var commandsSheet by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
     var switching by remember(conn, blockId) { mutableStateOf(false) }
@@ -302,10 +303,13 @@ fun TerminalScreen(model: AppModel, target: Target, onBack: () -> Unit, onSwitch
     val modifiers = remember(terminal) { StickyModifiers() }
     viewport.onModifiersConsumed = { modifiers.clear() }
     viewport.onTap = { if (directTyping) viewport.showKeyboard() }
-    fun selectReference(reference: TerminalReference) {
+    fun selectReference(reference: TerminalReference, chooseRoute: Boolean = false) {
         when (reference) {
-            is TerminalReference.Web -> if (!openWebOnPhone(context, reference.destination)) {
-                Toast.makeText(context, "Can't open this link on the phone", Toast.LENGTH_SHORT).show()
+            is TerminalReference.Web -> {
+                val link = reference.destination
+                if (chooseRoute || link.uri.port >= 0 || link.uri.host.lowercase() in setOf("localhost", "127.0.0.1", "[::1]", "0.0.0.0")) {
+                    routeTarget = TerminalWebRouteTarget(conn.config.url, sid, conn.config.label, link)
+                } else openWebOrNotify(context, link)
             }
             is TerminalReference.File -> {
                 val files = remoteFiles ?: return
@@ -750,7 +754,8 @@ fun TerminalScreen(model: AppModel, target: Target, onBack: () -> Unit, onSwitch
             onDismiss = { output = null },
         )
     }
-    linksDialog?.let { links -> LinksDialog(links, ::selectReference, onDismiss = { linksDialog = null }) }
+    linksDialog?.let { links -> LinksDialog(links, { selectReference(it, chooseRoute = true) }, onDismiss = { linksDialog = null }) }
+    TerminalWebRoutes(model.http, routeTarget) { routeTarget = null }
     RemoteFileActions(fileTarget) { fileTarget = null }
     if (commandsSheet && info.value.detectedCommands.isNotEmpty()) {
         DetectedCommandsSheet(
