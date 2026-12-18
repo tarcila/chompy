@@ -200,8 +200,8 @@ fun TerminalScreen(model: AppModel, target: Target, onBack: () -> Unit, onSwitch
     var directTyping by rememberSaveable { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     val context = LocalContext.current
-    var menuLinks by remember { mutableStateOf(emptyList<String>()) }
-    var linksDialog by remember { mutableStateOf<List<String>?>(null) }
+    var menuLinks by remember(conn, sid, blockId) { mutableStateOf(emptyList<TerminalReference>()) }
+    var linksDialog by remember(conn, sid, blockId) { mutableStateOf<List<TerminalReference>?>(null) }
     var commandsSheet by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
     var switching by remember(conn, blockId) { mutableStateOf(false) }
@@ -301,6 +301,15 @@ fun TerminalScreen(model: AppModel, target: Target, onBack: () -> Unit, onSwitch
     val modifiers = remember(terminal) { StickyModifiers() }
     viewport.onModifiersConsumed = { modifiers.clear() }
     viewport.onTap = { if (directTyping) viewport.showKeyboard() }
+    fun selectReference(reference: TerminalReference) {
+        if (reference is TerminalReference.Web && !openWebOnPhone(context, reference.destination)) {
+            Toast.makeText(context, "Can't open this link on the phone", Toast.LENGTH_SHORT).show()
+        }
+    }
+    viewport.onCellTap = { column, row ->
+        if (syncing) false else terminal?.session?.emulator?.let { terminalReferenceAt(it, column, row) }
+            ?.takeIf { it is TerminalReference.Web }?.let { selectReference(it); true } ?: false
+    }
     // Esc from a hardware keyboard goes to the server as a key, encoded for the program's keyboard mode.
     viewport.onRemoteKey = terminal?.let { t -> { key: RemoteKey -> t.sendKey(key) } }
     LaunchedEffect(modifiers) {
@@ -721,7 +730,7 @@ fun TerminalScreen(model: AppModel, target: Target, onBack: () -> Unit, onSwitch
             onDismiss = { output = null },
         )
     }
-    linksDialog?.let { links -> LinksDialog(links, context, onDismiss = { linksDialog = null }) }
+    linksDialog?.let { links -> LinksDialog(links, ::selectReference, onDismiss = { linksDialog = null }) }
     if (commandsSheet && info.value.detectedCommands.isNotEmpty()) {
         DetectedCommandsSheet(
             commands = info.value.detectedCommands,
@@ -800,11 +809,14 @@ internal fun remoteKey(code: Int, ctrl: Boolean, alt: Boolean, shift: Boolean): 
 }
 
 /** Links in the terminal's text and history, newest first. */
-private fun screenLinks(terminal: RemoteTerminal): List<String> {
+private fun screenLinks(terminal: RemoteTerminal): List<TerminalReference> {
     val emu = terminal.session.emulator ?: return emptyList()
     val screen = emu.screen
     val text = screen.getSelectedText(0, -screen.activeTranscriptRows, emu.mColumns, emu.mRows, true, false)
-    return findLinks(text.lines(), emu.mColumns)
+    val web = findLinks(text.lines(), emu.mColumns).mapNotNull { url ->
+        com.jeffarese.rexmobile.rex.WebDestination.parse(url)?.let(TerminalReference::Web)
+    }
+    return web.distinctBy(TerminalReference::label)
 }
 
 /**

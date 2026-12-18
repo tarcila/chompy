@@ -62,6 +62,7 @@ class TerminalViewport(context: Context, typeface: Typeface) : FrameLayout(conte
 
     var onPhoneTextSizeChanged: (Int) -> Unit = {}
     var onTap: () -> Unit = {}
+    var onCellTap: (column: Int, row: Int) -> Boolean = { _, _ -> false }
 
     /** Called for each key or character typed into the terminal, from a keyboard of either kind. */
     var onTyped: () -> Unit = {}
@@ -307,7 +308,10 @@ class TerminalViewport(context: Context, typeface: Typeface) : FrameLayout(conte
 
     private inner class ViewClient : TerminalViewClient {
         override fun onScale(scale: Float): Float = 1f
-        override fun onSingleTapUp(e: MotionEvent) = onTap()
+        override fun onSingleTapUp(e: MotionEvent) {
+            val (column, row) = terminalView.getColumnAndRow(e, true)
+            if (!onCellTap(column, row)) onTap()
+        }
         override fun shouldBackButtonBeMappedToEscape() = false
         override fun shouldEnforceCharBasedInput() = false
         override fun shouldUseCtrlSpaceWorkaround() = false

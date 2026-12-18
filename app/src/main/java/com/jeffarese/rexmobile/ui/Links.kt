@@ -104,24 +104,21 @@ internal fun WebOpenConfirmation(inbox: WebOpenInbox) {
     )
 }
 
-/** Lets the user pick one of [links] to open in the browser. */
+/** Accessible alternative to tapping a reference in the terminal viewport. */
 @Composable
-fun LinksDialog(links: List<String>, context: Context, onDismiss: () -> Unit) {
+internal fun LinksDialog(links: List<TerminalReference>, onSelected: (TerminalReference) -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Open link") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                links.forEach { url ->
+                links.forEach { link ->
                     Text(
-                        url.removePrefix("https://").removePrefix("http://"), color = Rex.unseen, fontSize = 14.sp,
+                        link.label(), color = Rex.unseen, fontSize = 14.sp,
                         maxLines = 2, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.fillMaxWidth().clickable {
                             onDismiss()
-                            val link = WebDestination.parse(url)
-                            if (link == null || !openWebOnPhone(context, link)) {
-                                Toast.makeText(context, "Can't open this link on the phone", Toast.LENGTH_SHORT).show()
-                            }
+                            onSelected(link)
                         }.padding(vertical = 10.dp),
                     )
                 }
