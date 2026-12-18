@@ -29,10 +29,11 @@ class ArrowJoystickTest {
     private var controls by mutableStateOf(TerminalControls(sink, StickyModifiers()))
     private var ready by mutableStateOf(true)
 
-    private fun show() = rule.setContent {
+    private fun show(profile: KeyProfile = KeyProfile.TERMINAL) = rule.setContent {
         RexTheme {
+            val keys = if (profile == KeyProfile.TERMINAL) listOf(KEY_ARROWS) else DEFAULT_KEY_BAR_IDS
             KeyBar(controls, directTyping = false, onPaste = {}, onToggleTyping = {},
-                keys = listOf(KEY_ARROWS), enabled = ready)
+                keys = keys, enabled = ready, profile = profile)
         }
     }
 
@@ -152,6 +153,21 @@ class ArrowJoystickTest {
         assertRightCount(1)
         right().assertDoesNotExist()
         rule.runOnIdle { assertEquals(emptyList<SentKey>(), next.keys) }
+    }
+
+    @Test fun agentShortcutsUseTheSameArrowRowAndJoystick() {
+        show(KeyProfile.CODEX)
+        val directions = listOf("Up", "Down", "Left", "Right").map { rule.onNodeWithContentDescription(it) }
+        val more = rule.onNodeWithContentDescription("More keys")
+        more.performClick()
+        directions.forEach { it.assertDoesNotExist() }
+        more.performClick()
+        arrows().performTouchInput { click() }
+        directions.forEach { it.assertExists() }
+        arrows().performTouchInput { click() }
+        arrows().performTouchInput { down(center); moveTo(center + Offset(90f, 0f)); up() }
+        directions.forEach { it.assertDoesNotExist() }
+        assertRightCount(1)
     }
 
     private fun assertRightCount(count: Int) = rule.runOnIdle {

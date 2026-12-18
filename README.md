@@ -119,7 +119,7 @@ Use **Model** and **Effort** before the first message, then find them in **More 
 In an active Codex conversation, **More keys** has **−** and **+** for effort. They send Shift+Down and Shift+Up and leave the draft alone. During a reply, **Model** shows **After reply**. When Codex is idle, tap **Model** or the effort level to open the full picker. Effort shortcuts depend on the CLI version, key bindings and model.
 
 Tap **Questions** in Codex to send Alt+Up. On compact screens the key reads **Alt↑**.
-Use the arrows to highlight an answer and Enter to choose it. In Claude Code, **Mode** sends Shift+Tab.
+Tap **Arrows** to show all four direction keys, or press and drag it like a joystick. Use the arrows to highlight an answer and Enter to choose it. In Claude Code, **Mode** sends Shift+Tab.
 Open the grid for sticky modifiers, cursor movement and paste. In a Claude pane, the grid also opens **Show controls** for mode, effort and slash commands.
 You can change the key order or disable **Agent shortcuts** in Settings.
 

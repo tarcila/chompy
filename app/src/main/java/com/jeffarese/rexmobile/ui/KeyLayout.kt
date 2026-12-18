@@ -9,7 +9,7 @@ internal const val BACK_TAB = "⇧⇥"
 internal data class KeyLayout(val front: List<String>, val extra: List<String>)
 
 /**
- * The single Arrows preference supplies the four individual keys in agent panes.
+ * Keep Arrows in reach in agent panes without adding individual arrows unless configured.
  * Preserve custom pins, hidden keys, and the order of the remaining keys in the pad.
  */
 internal fun keyLayout(profile: KeyProfile, keys: List<String>, shiftTab: Boolean, slots: Int): KeyLayout {
@@ -18,10 +18,7 @@ internal fun keyLayout(profile: KeyProfile, keys: List<String>, shiftTab: Boolea
 
     val custom = keys != DEFAULT_KEY_BAR_IDS
     val pins = if (custom) shown.take(2) else emptyList()
-    val expanded = KEY_ARROWS in shown && KEY_ARROWS !in pins
-    val available = shown.flatMap {
-        if (expanded && it == KEY_ARROWS) listOf("↑", "↓", "←", "→") else listOf(it)
-    }.distinct()
+    val available = shown.distinct()
     val action = when {
         profile == KeyProfile.CODEX -> QUESTIONS
         profile == KeyProfile.CLAUDE && BACK_TAB in shown -> MODE
@@ -31,7 +28,7 @@ internal fun keyLayout(profile: KeyProfile, keys: List<String>, shiftTab: Boolea
         addAll(pins)
         if (!custom) add("esc")
         add(action)
-        addAll(listOf("↑", "↓", "⏎", "tab", "←", "→"))
+        addAll(listOf(KEY_ARROWS, "↑", "↓", "⏎", "tab", "←", "→"))
         addAll(available)
     }.map { if (action == MODE && it == BACK_TAB) MODE else it }.distinct()
         .filter { it == QUESTIONS || it == MODE || it in available }
